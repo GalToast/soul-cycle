@@ -39,6 +39,9 @@ import * as game from './game.js';
 // about the shape of the J-curve.
 import { buildProfile, resolvePalette, hexToRgba } from './lifearc.js';
 import LifeArc from './lifearc.js';
+// Procedural event scenes. Replaces the dead child_process/mmx generator that could
+// never run in a browser.
+import { getOrRenderScene } from './scenes.js';
 
 // ---------------------------------------------------------------------------
 // The life-arc spine, owned here so there is exactly one instance.
@@ -195,6 +198,10 @@ export const init = () => {
 };
 
 const SCENE_CACHE_KEY = 'soulcycle_scene_cache';
+// Unused since scenes became procedural (js/scenes.js): the old generator wrote
+// PNGs here via a CLI that a browser cannot run. Kept because the directory is
+// still the documented drop point for hand-made scene art, and getSceneImagePath()
+// will pick up anything placed there.
 const SCENE_DIR = 'assets/scenes/';
 const RATE_LIMIT_MS = 30000;
 const ERA_VOICES = {
@@ -247,6 +254,10 @@ function getEraImageStyle(era) {
   return styles[era] || styles.ANCIENT;
 }
 
+// Unused since scenes became procedural (js/scenes.js). Kept deliberately: it is the
+// best available description of what a REAL image generator should be asked for, so
+// whoever wires one up later starts from intent rather than from scratch. It is not
+// called anywhere.
 function getEventImagePrompt(event, era) {
   const eraStyle = getEraImageStyle(era);
   const tags = event.cascadeTags || [];
@@ -368,23 +379,27 @@ async function processGenerationQueue() {
 async function generateEventSceneImage(event, era) {
   if (isRateLimited()) return null;
 
-  const outputPath = `${SCENE_DIR}event_${event.id}.png`;
-
-  const prompt = getEventImagePrompt(event, era);
-
+  // This used to shell out:
+  //
+  //     const { execSync } = require('child_process');
+  //     execSync(`mmx image generate --prompt "..." --output "..."`);
+  //
+  // `require` does not exist in a browser and a static site cannot run a CLI, so
+  // this ALWAYS threw, the catch swallowed it, and every scene fell back to a
+  // gradient - which is why assets/scenes/ is empty and why the placeholder said
+  // "Generating scene..." forever. There is no import map or bundler here to shim it.
+  //
+  // Painted procedurally instead: canvas, no assets, deterministic per event.
+  // See js/scenes.js.
   _rateLimitTimer = Date.now();
 
   try {
-    const { execSync } = require('child_process');
-    execSync(`mmx image generate --prompt "${prompt}" --aspect-ratio "16:9" --output "${outputPath}"`, {
-      cwd: process.cwd(),
-      stdio: 'pipe'
-    });
-
-    setSceneImagePath(event.id, outputPath);
-    return outputPath;
+    const path = getOrRenderScene({ ...event, era }, { width: 640, height: 360 });
+    if (!path) return null;
+    setSceneImagePath(event.id, path);
+    return path;
   } catch (err) {
-    console.warn('Scene generation failed:', err.message);
+    console.warn('Scene generation failed:', err?.message || err);
     return null;
   }
 }
