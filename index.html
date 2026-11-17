@@ -148,6 +148,39 @@ header h1 span { color: var(--amber); }
   cursor: crosshair;
 }
 
+/*
+  LIFE ARC SPINE. Deliberately quieter than #curve-container above: that panel
+  describes the species, this one describes the life you are currently living.
+  Shorter (112px) because it sits between the curve and the event prose, and the
+  prose is the content - the spine is the thread the prose hangs on.
+*/
+#lifearc-container {
+  position: relative;
+  margin-top: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+#lifearc-canvas {
+  width: 100%;
+  height: 112px;
+  display: block;
+}
+
+/* The spine carries meaning by position and shape, so the text alternative has to
+   state the same facts. Kept off-screen rather than dropped: canvas has no DOM
+   semantics, and a silent canvas is a chart only sighted players get to read. */
+#lifearc-container::after {
+  content: 'A horizontal line from birth to now. Its height is the risk of dying at each age: high in infancy, low through childhood and mid-life, rising steeply after sixty. A gold dot marks your current age. Marks on the line are events; rings are crises. Faint dots below are fragments carried from past lives.';
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 #curve-tooltip {
   position: absolute;
   top: 40px;
@@ -2124,6 +2157,23 @@ header h1 span { color: var(--amber); }
     <div class="label">THE CURVE — mortality risk by age</div>
     <canvas id="curve-canvas" aria-label="Mortality risk curve showing your current position"></canvas>
     <div id="curve-tooltip"></div>
+  </div>
+
+  <!--
+    LIFE ARC SPINE.
+
+    The curve above describes humanity: what the risk of dying is at each age.
+    This describes YOU: one life, drawn as it happens. The line's height is the
+    same mortality curve, the marker is your current age, each mark is an event
+    that happened at that age, and the faint dots beneath are fragments carried
+    in from past lives.
+
+    It exists because the game's subject is continuity across many short lives,
+    and before this the player only ever READ about a life - the viewport was
+    entirely typographic. See js/lifearc.js for the design notes.
+  -->
+  <div id="lifearc-container">
+    <canvas id="lifearc-canvas" aria-label="This life drawn from birth to now"></canvas>
   </div>
 
   <div id="life-viewport">

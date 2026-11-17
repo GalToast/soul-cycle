@@ -28,8 +28,48 @@
  * Era voice presets and skip/cancel logic per spec.
  */
 
-import { state, getSoulCompletionStatus } from './main.js';
+import { state, getSoulCompletionStatus, MORTALITY_CURVE } from './main.js';
 import { generateSoulAboutPanel, ACHIEVEMENT_DEFS, getAchievementStats } from './world.js';
+// The mortality table's OWNER. main.js re-exports it (for compatibility) but game.js
+// is where it is defined and where events.js reads it from; read it from the source
+// rather than through the re-export chain.
+import * as game from './game.js';
+// Geometry + palette for the mortality curve and the life-arc spine. Imported from
+// lifearc.js rather than reimplemented here so the dial and the spine cannot disagree
+// about the shape of the J-curve.
+import { buildProfile, resolvePalette, hexToRgba } from './lifearc.js';
+import LifeArc from './lifearc.js';
+
+// ---------------------------------------------------------------------------
+// The life-arc spine, owned here so there is exactly one instance.
+//
+// Lazily created on first use because the canvas does not exist until the DOM is
+// parsed, and this module is imported before that happens.
+// ---------------------------------------------------------------------------
+let lifeArc = null;
+
+function getLifeArc() {
+  if (lifeArc) return lifeArc;
+  const canvas = document.getElementById('lifearc-canvas');
+  if (!canvas) return null;
+  lifeArc = new LifeArc(canvas, {
+    getMortalityCurve: () => MORTALITY_CURVE,
+    getState: () => state,
+  });
+  return lifeArc;
+}
+
+/** Re-render the spine, if it exists. Safe to call before the DOM is ready. */
+export const refreshLifeArc = () => {
+  const arc = getLifeArc();
+  if (arc) arc.requestRender();
+};
+
+/** Start a fresh spine for a new life. */
+export const resetLifeArc = () => {
+  const arc = getLifeArc();
+  if (arc) arc.reset();
+};
 
 export const isNarrationEnabled = () => state.narrationEnabled;
 
@@ -1187,19 +1227,85 @@ export const showFragments = (newFragments) => {
   });
 };
 
+// THE CURVE — mortality risk by age.
+//
+// This used to draw a decorative bezier:
+//
+//     ctx.bezierCurveTo(w * 0.25, h * 0.7, w * 0.75, h * 0.3, w, 0);
+//
+// It never read MORTALITY_CURVE. The panel is LABELLED "mortality risk by age",
+// so it was a chart making a claim its data did not support: no 5.6-per-1000
+// infancy spike, no 0.11 childhood trough, no numbers at all - just a squiggle
+// that happened to rise to the right. The playtest prompts ask "does the game
+// communicate the J-curve clearly enough through UI, events, and feedback?",
+// and the honest answer was that the J-curve was never drawn.
+//
+// Now the height is the real rate on a log scale (the raw range is 0.11 -> 80,
+// ~725x, which linearly would flatten everything under 60 into the baseline).
+// Geometry comes from lifearc.js so the dial and the spine cannot disagree.
 export const drawCurve = (mode = 1) => {
   const canvas = document.getElementById('curve-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // mode 0 is the fade-out state: clear and stop, as before.
   if (mode === 0) return;
-  const w = canvas.width, h = canvas.height;
-  ctx.strokeStyle = '#44aaff';
-  ctx.lineWidth = 2;
+
+  const palette = resolvePalette();
+  const curve = game.MORTALITY_CURVE;
+  if (!Array.isArray(curve) || curve.length === 0) return;
+
+  const box = { left: 2, top: 8, width: Math.max(1, w - 4), height: Math.max(1, h - 16) };
+  const baseline = box.top + box.height;
+  // The dial covers a whole nominal life, not just the ages reached so far.
+  const profile = buildProfile(curve, { maxAge: 100 });
+
   ctx.beginPath();
-  ctx.moveTo(0, h);
-  ctx.bezierCurveTo(w * 0.25, h * 0.7, w * 0.75, h * 0.3, w, 0);
+  ctx.moveTo(box.left, baseline);
+  for (const s of profile.samples) {
+    const x = box.left + (s.age / 100) * box.width;
+    ctx.lineTo(x, baseline - s.h * box.height);
+  }
+  ctx.lineTo(box.left + box.width, baseline);
+
+  const grad = ctx.createLinearGradient(0, box.top, 0, baseline);
+  grad.addColorStop(0, hexToRgba(palette.health, 0.30));
+  grad.addColorStop(1, hexToRgba(palette.copper, 0.04));
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  for (let i = 0; i < profile.samples.length; i++) {
+    const s = profile.samples[i];
+    const x = box.left + (s.age / 100) * box.width;
+    const y = baseline - s.h * box.height;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = hexToRgba(palette.copper, 0.85);
+  ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Where this life currently sits on that profile. Without this the curve is a
+  // description of humanity rather than a statement about YOU.
+  const age = Number(state.currentAge) || 0;
+  if (state.isAlive !== false && age > 0) {
+    const t = Math.max(0, Math.min(1, age / 100));
+    const idx = Math.max(0, Math.min(profile.samples.length - 1, Math.round(t * (profile.samples.length - 1))));
+    const x = box.left + t * box.width;
+    const y = baseline - profile.samples[idx].h * box.height;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = palette.gold;
+    ctx.fill();
+  }
+
+  // Keep the life-arc spine in step. Every existing drawCurve() call site is a
+  // point where the life's displayed state changed, so hooking here means the two
+  // views cannot drift apart and no call site can forget one of them.
+  refreshLifeArc();
 };
 
 export const updateUI = () => {

@@ -758,20 +758,13 @@ function rollSoulLife(soulState) {
 function getEraSignature(era) { const eraData = ERAS[era]; return eraData ? eraData.eventSignature : 'The world turns without you.'; }
 
 // â” â”  Event Cascade â” â” 
-export const MORTALITY_CURVE = [
-  { minAge: 0, maxAge: 0, rate: 5.6 },
-  { minAge: 1, maxAge: 4, rate: 0.25 },
-  { minAge: 5, maxAge: 14, rate: 0.11 },
-  { minAge: 15, maxAge: 24, rate: 0.40 },
-  { minAge: 25, maxAge: 34, rate: 0.50 },
-  { minAge: 35, maxAge: 44, rate: 1.0 },
-  { minAge: 45, maxAge: 54, rate: 2.0 },
-  { minAge: 55, maxAge: 64, rate: 4.0 },
-  { minAge: 65, maxAge: 74, rate: 9.0 },
-  { minAge: 75, maxAge: 84, rate: 20.0 },
-  { minAge: 85, maxAge: 94, rate: 45.0 },
-  { minAge: 95, maxAge: Infinity, rate: 80.0 },
-];
+// The mortality table is OWNED by game.js, which already exports it and is where
+// events.js reads it from. This used to be a second copy of the same twelve buckets.
+// The values were identical (only whitespace differed), so this is not a behaviour
+// change - it removes the chance of one: a retune applied to game.js would have left
+// this copy describing the old curve, and `getMortalityRate` below would then roll
+// deaths against a table the rest of the game had already stopped using.
+export const MORTALITY_CURVE = game.MORTALITY_CURVE;
 
 function getMortalityRate(age) {
   const bucket = MORTALITY_CURVE.find(b => age >= b.minAge && age <= b.maxAge);
@@ -2220,6 +2213,10 @@ function startLife() {
 
   ui.updateUI();
   ui.drawCurve();
+  // A new life means a new spine: drop the previous life's event marks and
+  // re-centre the age axis. Without this the new life would inherit the last
+  // one's history drawn on top of it.
+  ui.resetLifeArc();
   showLifeStartEvent(life);
 }
 
