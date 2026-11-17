@@ -71,6 +71,22 @@ export const resetLifeArc = () => {
   if (arc) arc.reset();
 };
 
+/**
+ * Hand the finished life's marks to the soul, then run `onDone`.
+ *
+ * Falls back to calling `onDone` immediately if the arc is missing or throws, so
+ * a rendering problem can never stop the game from proceeding past a death.
+ */
+export const releaseLifeArc = (fragments, onDone) => {
+  const arc = getLifeArc();
+  if (!arc) { if (typeof onDone === 'function') onDone(); return; }
+  try {
+    arc.release(fragments, onDone);
+  } catch {
+    if (typeof onDone === 'function') onDone();
+  }
+};
+
 export const isNarrationEnabled = () => state.narrationEnabled;
 
 export const setNarrationEnabled = (enabled) => {

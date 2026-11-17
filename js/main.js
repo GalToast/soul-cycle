@@ -1696,7 +1696,24 @@ function triggerImmediateDeath(cascadeTags) {
     }
   }
 
-  setTimeout(() => ui.showDeathOverlay(deathEvent), 500);
+  // DEATH AS A TRANSITION, NOT A CARD.
+  //
+  // Death is the hinge of the whole loop - the moment the game's thesis (continuity
+  // across lives) is supposed to land. It used to be a card that appeared over the
+  // game. The fragments had already been extracted into the soul, so the player was
+  // TOLD what carried over while nothing visibly carried anything.
+  //
+  // The arc hands its marks to the soul: they lift off the finished spine and drift
+  // toward the fragment pool. The overlay waits for the handoff so the cause is seen
+  // before the consequence is described.
+  const reduced = typeof matchMedia === 'function'
+    && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (newFragments.length && !reduced) {
+    ui.releaseLifeArc(newFragments, () => ui.showDeathOverlay(deathEvent));
+  } else {
+    setTimeout(() => ui.showDeathOverlay(deathEvent), 500);
+  }
 }
 
 function showCrisisPrompt(event, choices, eraModifiers = {}) {

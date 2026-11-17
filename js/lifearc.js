@@ -248,6 +248,97 @@ export class LifeArc {
     this.requestRender();
   }
 
+  /**
+   * THE HANDOFF: the life ends, and what it produced leaves it.
+   *
+   * Called once, at death. The event marks on the finished spine lift off and drift
+   * down toward the fragment pool, the spine fading behind them. `onDone` fires when
+   * the drift finishes - which is where the death overlay is shown.
+   *
+   * The ordering is the whole point: the player SEES fragments leave the life before
+   * being told which fragments they were. The overlay becomes a description of
+   * something that just happened on screen, not a substitute for it.
+   *
+   * Reduced motion is the caller's decision (main.js checks the media query and skips
+   * this entirely), so this method can assume it is wanted.
+   */
+  release(fragments, onDone) {
+    const count = Math.max(1, Math.min(8, fragments?.length || 1));
+    const now0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const DURATION = 1100;   // ms - long enough to read as a handoff, short enough not to stall
+
+    const ctx = this.ctx;
+    const state = this.getState() || {};
+    const box = this.box();
+    const p = this.palette;
+    const dpr = this.dpr || 1;
+    const curve = this.getMortalityCurve();
+    const horizon = this.resolveHorizon(state);
+    const baseline = box.top + box.height;
+    const profile = Array.isArray(curve) && curve.length ? buildProfile(curve, { maxAge: horizon }) : null;
+
+    // Where the fragments are going: the real pool element, measured in canvas-local
+    // coordinates, so the drift ends at the thing that receives them.
+    const target = document.getElementById('fragment-pool');
+    const canvasRect = this.canvas.getBoundingClientRect();
+    const targetRect = target ? target.getBoundingClientRect() : null;
+    const toX = targetRect
+      ? targetRect.left + targetRect.width / 2 - canvasRect.left
+      : box.left + box.width / 2;
+    const toY = targetRect
+      ? targetRect.top + targetRect.height / 2 - canvasRect.top
+      : (this.cssH || 120) + 30;
+
+    // Sources: spread the marks along the age axis so the departure reads as coming
+    // from the life itself, not from one arbitrary point.
+    const events = state.lifeEvents || [];
+    const sources = [];
+    for (let i = 0; i < count; i++) {
+      const ev = events[events.length - 1 - i];
+      const age = ev && Number.isFinite(Number(ev.age)) ? Number(ev.age) : (state.currentAge || 0);
+      sources.push({
+        x: ageToX(age, horizon, box),
+        y: baseline - (profile ? profileHeightAt(profile, age, horizon, box) : 0),
+      });
+    }
+
+    const frame = () => {
+      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const raw = Math.min(1, (now - now0) / DURATION);
+      const t = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+
+      // Repaint the spine, then wash it out as its contents leave.
+      this.render();
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = hexToRgba(p.bg, 0.55 * t);
+        ctx.fillRect(0, 0, this.cssW || 640, this.cssH || 120);
+
+        for (let i = 0; i < sources.length; i++) {
+          // Stagger so they leave one after another rather than as a block.
+          const local = Math.max(0, Math.min(1, (t - i * 0.06) / 0.8));
+          const e = local < 0.5 ? 4 * local * local * local : 1 - Math.pow(-2 * local + 2, 3) / 2;
+          const x = sources[i].x + (toX - sources[i].x) * e;
+          // A shallow arc, not a straight line: things fall.
+          const y = sources[i].y + (toY - sources[i].y) * e - Math.sin(e * Math.PI) * 18;
+          ctx.beginPath();
+          ctx.arc(x, y, 2.6 - e * 0.8, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(p.souls, 0.85 - e * 0.15);
+          ctx.fill();
+        }
+      }
+
+      if (raw < 1) { requestAnimationFrame(frame); return; }
+
+      // Finished: leave a still, drained spine behind and hand over.
+      this.drawnEvents = 0;
+      this.render();
+      if (typeof onDone === 'function') onDone();
+    };
+
+    requestAnimationFrame(frame);
+  }
+
   render() {
     const ctx = this.ctx;
     if (!ctx) return;
