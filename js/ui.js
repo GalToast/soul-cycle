@@ -1248,13 +1248,34 @@ export const showLimbo = (limboState) => {
 
 export const showFragments = (newFragments) => {
   if (!newFragments || newFragments.length === 0) return;
-  const container = document.getElementById('fragment-display');
+
+  // THE ELEMENT THIS WROTE TO DID NOT EXIST.
+  //
+  // This looked up `#fragment-display`, which is not in index.html and is not created
+  // dynamically anywhere - so `if (!container) return;` fired on EVERY call, and the
+  // "+value" confirmation of gaining a fragment has never rendered once, from any of its
+  // five call sites (events.js:369, main.js:1690/1844/1959 and the constellation docs).
+  // Silent by construction: an unresolved getElementById is not an error, so nothing ever
+  // reported it, and `.fragment-pop` had no CSS because nothing had ever created one.
+  //
+  // The constellation now owns the pool, so the brief gain confirmation goes there -
+  // positioned relative to the pool rather than at hardcoded pixel offsets, which would
+  // have been wrong at any other width.
+  const container = document.getElementById('fragment-pool');
   if (!container) return;
+
+  // Position the pops along the top edge of the pool. Percentages, not px: the pool is
+  // fluid-width, so fixed lefts drift off-centre at every other viewport.
+  if (getComputedStyle(container).position === 'static') {
+    container.style.position = 'relative';
+  }
+
   newFragments.forEach((frag, i) => {
     const el = document.createElement('div');
     el.className = 'fragment-pop';
     el.textContent = `+${frag.value}`;
-    el.style.left = `${20 + i * 30}px`;
+    el.style.left = `${8 + (i * (84 / Math.max(1, newFragments.length)))}%`;
+    el.style.top = '2px';
     container.appendChild(el);
     setTimeout(() => el.remove(), 2000);
   });

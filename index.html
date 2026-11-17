@@ -456,34 +456,46 @@ header h1 span { color: var(--amber); }
   background: var(--bg-deep, #0a0a0f);
 }
 
-.fragment-shard {
+/*
+  RETIRED: `.fragment-shard` / `#fragment-list` / @keyframes shard-appear.
+
+  Those styled the soul's accumulated fragment set as a wrapped row of chips. Nothing
+  ever wrote to `#fragment-list` - no file in js/ referenced it - so the CSS described a
+  component that did not exist. Meanwhile `.fragment-pop`, the class showFragments()
+  actually creates, had NO styles at all, so the one live fragment element rendered
+  as unstyled inline text.
+
+  The pool is now the constellation (js/constellation.js, #constellation-canvas), which
+  draws every carried fragment as a point and states the same facts in an aria-label.
+  Kept as a note rather than silently deleted so the next reader does not re-add a list.
+*/
+
+/*
+  `.fragment-pop` is what showFragments() actually creates: the brief "+value" confirmation
+  when a life ends and a fragment is gained. It had NO styles at all, so it rendered as
+  unstyled inline text at the end of the pool. Scoped and small on purpose - the
+  constellation above is the durable record; this is the moment of gain.
+*/
+.fragment-pop {
+  position: absolute;
   font-family: var(--font-mono);
-  font-size: 0.85rem;
-  color: var(--cyan);
-  background: var(--bg-deep);
-  border: 1px solid var(--cyan-dim);
-  padding: 4px 10px;
-  border-radius: 4px;
-  max-width: 250px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.7rem;
+  color: var(--gold, #d4af37);
+  pointer-events: none;
   opacity: 0;
-  transform: translateY(10px);
-  animation: shard-appear 0.6s ease forwards;
+  animation: fragment-pop-rise 2s ease-out forwards;
 }
 
-.fragment-shard:nth-child(2) { animation-delay: 0.15s; }
-.fragment-shard:nth-child(3) { animation-delay: 0.3s; }
-
-@keyframes shard-appear {
-  to { opacity: 1; transform: translateY(0); }
+@keyframes fragment-pop-rise {
+  0%   { opacity: 0; transform: translateY(4px); }
+  15%  { opacity: 1; }
+  70%  { opacity: 1; transform: translateY(-6px); }
+  100% { opacity: 0; transform: translateY(-14px); }
 }
 
-.fragment-shard.anchor {
-  border-color: var(--amber);
-  color: var(--amber);
-  box-shadow: 0 0 6px var(--amber-glow);
+@media (prefers-reduced-motion: reduce) {
+  /* Position is the information; the rise is not. Show it without the motion. */
+  .fragment-pop { animation: none; opacity: 1; }
 }
 
 /* ── Phase Bar ── */
@@ -2249,7 +2261,8 @@ header h1 span { color: var(--amber); }
       something seen happening. See js/constellation.js.
     -->
     <canvas id="constellation-canvas" aria-label="Fragment pool: empty"></canvas>
-    <div id="fragment-list"></div>
+    <!-- #fragment-list was here. Nothing in js/ ever wrote to it; the constellation above
+         is the pool now. Removed rather than left as an empty div that looks load-bearing. -->
   </div>
 
   <div id="phase-bar" role="region" aria-label="Life phase indicator">
