@@ -2264,6 +2264,14 @@ export const showTitleScreen = () => {
     </div>
   `;
 
+  // REMOVE `hidden`. This used to be add-only, so the element ended up carrying
+  // BOTH `hidden` and `visible`. Nothing styles `.hidden` for #title-screen, so the
+  // visual result was correct by luck (display comes from #title-screen.visible) -
+  // but the element's class list then contradicted what was on screen, and anything
+  // reading the class to decide visibility read it wrong. That includes DOM-based
+  // tests: a probe checking `classList.contains('hidden')` to mean "the title screen
+  // is up" got the opposite, and Playwright's hit-testing had no box to click.
+  container.classList.remove('hidden');
   container.classList.add('visible');
 };
 
