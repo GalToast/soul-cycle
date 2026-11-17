@@ -441,6 +441,21 @@ header h1 span { color: var(--amber); }
   min-height: 32px;
 }
 
+/*
+  FRAGMENT CONSTELLATION. One point per fragment carried across lives, so the
+  carry-over mechanic is visible accumulating rather than a number incrementing.
+  Position is derived from the fragment id, so points never reshuffle between
+  draws - a reshuffling field would read as a rendering bug.
+*/
+#constellation-canvas {
+  display: block;
+  width: 100%;
+  height: 88px;
+  margin-bottom: 6px;
+  border-radius: 4px;
+  background: var(--bg-deep, #0a0a0f);
+}
+
 .fragment-shard {
   font-family: var(--font-mono);
   font-size: 0.85rem;
@@ -2224,6 +2239,16 @@ header h1 span { color: var(--amber); }
 
   <div id="fragment-pool">
     <div class="label">FRAGMENT POOL</div>
+    <!--
+      The pool as a CONSTELLATION, not a list. Fragments are the carry-over mechanic
+      - what one life leaves and the next inherits - and until now the only feedback
+      about them was a "+value" element that faded after 2 s. This draws the soul's
+      whole accumulated set as points: positioned deterministically from the fragment
+      id (so they never reshuffle), sized by strength, tinted by type, anchors ringed.
+      A newly-gained fragment flares and the field brightens, so accumulation is
+      something seen happening. See js/constellation.js.
+    -->
+    <canvas id="constellation-canvas" aria-label="Fragment pool: empty"></canvas>
     <div id="fragment-list"></div>
   </div>
 

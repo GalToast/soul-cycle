@@ -39,6 +39,8 @@ import * as game from './game.js';
 // about the shape of the J-curve.
 import { buildProfile, resolvePalette, hexToRgba } from './lifearc.js';
 import LifeArc from './lifearc.js';
+// Fragment constellation: the pool as accumulating points rather than a list.
+import { FragmentConstellation } from './constellation.js';
 // Procedural event scenes. Replaces the dead child_process/mmx generator that could
 // never run in a browser.
 import { getOrRenderScene } from './scenes.js';
@@ -1355,6 +1357,38 @@ export const updateUI = () => {
     const count = state.soul?.fragments?.length || 0;
     fragBadge.textContent = `${count} fragment${count !== 1 ? 's' : ''}`;
   }
+
+  // Keep the constellation in step with the soul. updateUI is called on every state
+  // change that matters (a life ends, the soul loads, a fragment is gained), so this
+  // is the one place that needs to know - rather than every fragment call site.
+  syncConstellation();
+};
+
+// ---------------------------------------------------------------------------
+// The fragment constellation, owned here so there is exactly one instance.
+// Lazily created: the canvas does not exist until the DOM is parsed, and this module
+// is imported before that happens.
+// ---------------------------------------------------------------------------
+let constellation = null;
+
+function getConstellation() {
+  if (constellation) return constellation;
+  const canvas = document.getElementById('constellation-canvas');
+  if (!canvas) return null;
+  constellation = new FragmentConstellation(canvas, { getState: () => state });
+  return constellation;
+}
+
+/** Reconcile the constellation against the soul. Safe before the DOM is ready. */
+export const syncConstellation = () => {
+  const c = getConstellation();
+  if (c) c.sync();
+};
+
+/** Drop any in-flight animation (used when a life restarts). */
+export const resetConstellation = () => {
+  const c = getConstellation();
+  if (c) { c.newIds.clear(); c.lastIds = new Set(); c.requestRender(); }
 };
 
 export const resizeCanvas = () => {
