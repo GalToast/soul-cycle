@@ -532,6 +532,39 @@ export const initTouchSupport = () => {
 
   const canvas = document.getElementById('curve-canvas');
   if (canvas) {
+    // HOVER READOUT. #curve-tooltip existed in index.html with full styling and was
+    // written by NOTHING in js/ - a tooltip that could never appear, sitting on top of a
+    // chart that is now real. The curve canvas plots the actual MORTALITY_CURVE, so the
+    // honest readout is the rate at the age under the cursor, not a decoration.
+    //
+    // Keyboard parity: the same fact is available via the canvas aria-label, which
+    // drawCurve updates, so this is an enhancement for pointer users rather than the only
+    // way to get the number.
+    const tooltip = document.getElementById('curve-tooltip');
+    const rateAtAge = (age) => {
+      const b = game.MORTALITY_CURVE.find((x) => age >= x.minAge && age <= x.maxAge);
+      return b ? b.rate : game.MORTALITY_CURVE[game.MORTALITY_CURVE.length - 1].rate;
+    };
+    const ageFromEvent = (clientX) => {
+      const rect = canvas.getBoundingClientRect();
+      const t = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      return Math.round(t * 100);
+    };
+
+    if (tooltip) {
+      canvas.addEventListener('mousemove', (e) => {
+        const age = ageFromEvent(e.clientX);
+        const rate = rateAtAge(age);
+        // Per-1000 is the table's own unit; phrase it so it reads as a risk rather than
+        // as a rate nobody asked for.
+        tooltip.textContent = age === 0
+          ? `birth: ${rate} in 1,000 die in year one`
+          : `age ${age}: ${rate} in 1,000`;
+        tooltip.classList.add('visible');
+      });
+      canvas.addEventListener('mouseleave', () => tooltip.classList.remove('visible'));
+    }
+
     canvas.addEventListener('touchend', (e) => {
       const currentRisk = window.currentRiskLevel || 0;
       if (currentRisk >= 0.97) {

@@ -2378,6 +2378,42 @@ hideWhisperPanel();
 ui.showTitleScreen();
 game.init();
 
+// THE UI INITIALISER WAS NEVER CALLED.
+//
+// `ui.init()` exists (ui.js:196) and wires three things: initTouchSupport (the curve
+// canvas's touch/drag handlers and its hover readout), initToastModalDismiss, and the
+// scene cache. Nothing in the codebase called it - the boot sequence called
+// `game.init()`, which is the GAME-STATE initialiser (soul, speed, riskAppetite) and does
+// not touch the UI.
+//
+// Measured consequence: `#curve-tooltip` had a full CSS block and was written by nothing,
+// and the curve canvas had NO interaction at all - no touch drag, no mouse. The element
+// existed, was styled, and was unreachable, because the only code that would have reached
+// it was never invoked. A dead node one level up from a dead handler.
+//
+// WHY THE DEFER IS LOAD-BEARING, not style:
+//
+// This file is loaded as `<script type="module">`, which IS deferred - but this boot block
+// runs at MODULE-EVALUATION time, and ui.js is imported by it. Two consequences, both measured:
+//
+//   1. The ui.js binding is not yet initialised while this module evaluates (ui.js imports
+//      `state` back from here, so the cycle is real), and
+//   2. more decisively, `initTouchSupport` looks up `#curve-canvas` - which does not exist yet,
+//      because the module evaluates before the document is parsed. So `ui.init()` returned
+//      early on `if (!canvas) return` and the curve canvas ended up with NO interaction at all:
+//      no touch drag, no hover readout. That is how `#curve-tooltip` came to have a full CSS
+//      block and no writer.
+//
+// I verified this rather than assuming: calling `ui.init()` from the console AFTER load worked
+// immediately, and a synthetic mousemove then produced "age 5: 0.11 in 1,000". Deferring to
+// DOMContentLoaded is the fix; queueMicrotask was not enough, because the DOM is still unparsed.
+const bootUi = () => ui.init();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootUi, { once: true });
+} else {
+  bootUi();
+}
+
 // â” â”  Title screen button delegation â” â” 
 document.addEventListener('click', (e) => {
   const action = e.target.dataset.action;
