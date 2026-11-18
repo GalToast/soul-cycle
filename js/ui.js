@@ -195,6 +195,7 @@ export const skipNarration = () => {
 
 export const init = () => {
   getSceneCache();
+  purgeLegacySceneCache();
   initTouchSupport();
   initToastModalDismiss();
 };
@@ -229,6 +230,26 @@ function getSceneCache() {
     _sceneCache = {};
   }
   return _sceneCache;
+}
+
+// One-time purge of the legacy scene cache.
+//
+// The procedural-scenes change stopped WRITING to soulcycle_scene_cache, but a player who
+// ran a build that wrote it can already hold megabytes of 346 KB dataURLs against a ~5 MB
+// quota - and save.js's setItem swallows QuotaExceededError silently, so a full cache
+// would starve the SOUL writes that share the same quota. The cache is fully regenerable
+// (the paint is deterministic per event id), so purging it is safe and recovers the quota.
+// Guarded on a non-empty object so a player who never wrote one is untouched.
+function purgeLegacySceneCache() {
+  try {
+    const raw = localStorage.getItem(SCENE_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+      localStorage.removeItem(SCENE_CACHE_KEY);
+      console.info('[soulcycle] legacy scene cache purged (regenerable; recovered localStorage quota)');
+    }
+  } catch { /* unreadable cache: leave it, the write path no longer uses it */ }
 }
 
 function saveSceneCache() {
@@ -395,10 +416,17 @@ async function generateEventSceneImage(event, era) {
   // See js/scenes.js.
   _rateLimitTimer = Date.now();
 
+  // NO PERSISTENCE. This used to call setSceneImagePath(event.id, path), which wrote the
+  // 346 KB dataURL into localStorage under soulcycle_scene_cache. That is a data-loss bug:
+  // the localStorage quota is ~5 MB, ~15 crisis scenes fill it, and save.js's setItem
+  // swallows QuotaExceededError silently - so the SOUL would stop saving with no error
+  // anywhere, while the scene cache won the race. Persistence buys nothing here anyway:
+  // the paint is deterministic per event id, so a reload regenerates the identical image for
+  // one canvas draw. getOrRenderScene memoises in-process, which is all the cache this
+  // needs. (The legacy key is purged once on boot by purgeLegacySceneCache below.)
   try {
     const path = getOrRenderScene({ ...event, era }, { width: 640, height: 360 });
     if (!path) return null;
-    setSceneImagePath(event.id, path);
     return path;
   } catch (err) {
     console.warn('Scene generation failed:', err?.message || err);
